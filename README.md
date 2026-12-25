@@ -95,7 +95,23 @@ at the close lost 0.95% on average.
 
 With the dashboard open, new NSE and BSE filings are read every minute from 09:00 to 15:30. Only kinds that made a 5%+ move at least twice as likely are shown:
 1 to 3 on the ordinary days checked, about 15 in results season. "Notify me on this computer" also sends them as browser notifications.
-Those odds were measured on filings made while the market was shut. Whether an alert during the day leaves time to act has not been tested.
+Those odds were measured on filings made while the market was shut.
+
+**An alert warns of a swing. It is not a signal to buy.** We checked one-minute prices around 1,500 past filings made in market hours, 18 December 2025 to 24 December 2026 (1,310 results, 177 order wins, 13 stake sales).
+From two minutes after the filing to the close, the price changed by -0.50% on average before costs, and rose in 39.80% of cases.
+
+The first two minutes do show how much more swing to expect before the close:
+
+| Move two minutes after the filing | Filings | Then swung another 5%+, up or down | Average change to the close |
+|---|---|---|---|
+| Fell 2%+ | 127 | 45.67% | -0.52% |
+| Fell 0.5% to 2% | 228 | 32.02% | -0.34% |
+| Within 0.5% | 666 | 14.26% | -0.33% |
+| Rose 0.5% to 2% | 279 | 28.67% | -0.30% |
+| Rose 2%+ | 200 | 52.00% | -1.48% |
+| All | 1,500 | 27.33% | -0.50% |
+
+This was a one-off test: `backtest.py` does not repeat it, and the dashboard does not show these figures.
 
 ## Orders, cancellations and big deals
 
