@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DalalQuake: next session movers</title>
+<style>
+:root{color-scheme:light;--bg:#eef2f8;--card:#fff;--ink:#131f3a;--dim:#56627c;--line:#d9e0ec;--soft:#f6f8fc;--up:#08734c;--down:#bf2a17;--mix:#8a5700;--acc:#2345b8;--mark:#ffc53d;--marksoft:#fff3cf;
+--num:Bahnschrift,"DIN Alternate","Segoe UI Variable Display","Segoe UI",sans-serif;--text:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14.5px/1.5 var(--text)}
+.wrap{max-width:1480px;margin:auto;padding:0 28px}
+.top{background:var(--card);border-bottom:1px solid var(--line);padding:26px 0 0}
+.head{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:flex-end;justify-content:space-between}
+h1{font:600 clamp(32px,4.4vw,54px)/1.05 var(--num);letter-spacing:-.015em;margin:0;text-wrap:balance}
+h1 mark{background:linear-gradient(transparent 58%,var(--mark) 58% 92%,transparent 92%);color:inherit;padding:0 .08em}
+h2{font:600 21px/1.25 var(--num);margin:30px 0 10px}p{margin:6px 0}.dim{color:var(--dim)}
+button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid #c3cddf;border-radius:8px;padding:8px 13px;min-height:40px}
+button{cursor:pointer;transition:background .15s,border-color .15s}:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.head>div{flex:1 1 420px}.go{background:var(--ink);color:#fff;border-color:var(--ink);font-weight:600;padding:10px 22px}.go:hover{background:var(--acc);border-color:var(--acc)}.go:disabled{background:#6a7690;border-color:#6a7690;cursor:wait}
+/* date ruler: the days ahead, sized for scanning, the next session marked */
+.ruler{display:flex;gap:0;overflow-x:auto;margin-top:24px;border-top:2px solid var(--ink);scrollbar-width:thin}
+.ruler button{flex:1 0 106px;min-width:106px;display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;border:0;border-right:1px solid var(--line);border-radius:0;background:none;padding:10px 10px 14px;line-height:1.3}
+.ruler button:last-child{border-right:0}.ruler button:hover{background:var(--soft)}.ruler .next{background:var(--marksoft);box-shadow:inset 0 5px var(--mark)}.ruler .next:hover{background:#ffecb3}
+.ruler .wd{font-size:12.5px;color:var(--dim)}.ruler .dd{font:600 25px/1.1 var(--num)}.ruler .ct{font-size:12.5px;font-weight:600;margin-top:5px}.ruler .nm{font-size:12px;color:var(--dim);overflow-wrap:anywhere}
+.tape{display:flex;gap:10px 30px;flex-wrap:wrap;padding:18px 0 4px}.tape div{white-space:nowrap}.tape b{font:600 17px var(--num);margin:0 5px 0 7px}
+nav{display:flex;gap:4px;overflow-x:auto;margin:14px 0 0}
+nav button{border:0;background:none;border-radius:8px;white-space:nowrap;color:var(--dim)}nav button:hover{background:#e0e7f3;color:var(--ink)}nav [aria-selected=true],nav [aria-selected=true]:hover{background:var(--ink);color:#fff;font-weight:600}
+.bar{display:flex;gap:10px 16px;flex-wrap:wrap;align-items:center;margin:16px 0 12px}.bar input[type=search]{width:270px;max-width:100%}label{display:inline-flex;gap:8px;align-items:center}input[type=checkbox]{min-height:0;width:18px;height:18px;accent-color:var(--acc)}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow-x:auto}
+table{border-collapse:collapse;width:100%}th,td{padding:11px 13px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}tbody tr:last-child td{border-bottom:0}
+th{background:var(--soft);font-weight:600;font-size:13px;color:var(--dim);vertical-align:bottom}thead tr:first-child th:first-child{border-radius:12px 0 0}thead tr:first-child th:last-child{border-radius:0 12px 0 0}
+tbody tr:hover td{background:#fafbfe}.n{text-align:right;font-family:var(--num);font-size:15px;white-space:nowrap}th.n{font:600 13px var(--text);white-space:normal}td.l{text-align:left}
+td.why{min-width:320px}.sym{font:600 18px/1.2 var(--num)}.say{font-size:15px;margin:0 0 7px;max-width:68ch}
+.p{font:600 22px/1.1 var(--num)}.meter{height:6px;border-radius:3px;background:#e4eaf4;margin:7px 0 5px;min-width:92px;overflow:hidden}.meter i{display:block;height:100%;background:var(--acc);border-radius:3px}.small{font-size:12.5px;color:var(--dim)}
+.dir{white-space:nowrap;display:inline-block;border-radius:6px;padding:2px 10px;font-weight:600;background:#eaeef6;color:var(--dim)}.dir.up{background:#dcf3e8;color:var(--up)}.dir.down{background:#fde5e0;color:var(--down)}.dir.mixed{background:var(--marksoft);color:var(--mix)}
+.up{color:var(--up)}.down{color:var(--down)}a{color:var(--acc);text-decoration-color:#aebbe6;text-underline-offset:3px}a:hover{text-decoration-color:currentColor}
+.tag{display:inline-block;background:#e9eef8;border-radius:5px;padding:1px 8px;font-size:12.5px;margin:0 5px 4px 0;white-space:nowrap}.ban{background:#fde5e0;color:var(--down)}
+.day td{background:var(--soft)!important;font:600 18px var(--num);padding:14px 13px 9px}.day.next td{background:var(--marksoft)!important;box-shadow:inset 5px 0 var(--mark)}
+summary{cursor:pointer;color:var(--acc);padding:3px 0}ul{margin:3px 0;padding-left:18px}li{margin:3px 0}.lead li{font-size:17px;margin:7px 0;max-width:80ch}
+.note{border:1px solid #efd693;background:var(--marksoft);border-radius:10px;padding:10px 15px;margin:14px 0 0}.more{display:block;margin:14px auto 0}main{padding-bottom:60px}[hidden]{display:none!important}
+@media(min-width:1180px){.box{overflow:visible}th{position:sticky;top:0;z-index:1}}
+@media(max-width:760px){.wrap{padding:0 14px}.go{width:100%}#t-movers thead{display:none}#t-movers tr{display:grid;grid-template-columns:1fr auto;border-bottom:8px solid var(--bg)}#t-movers td{border:0;padding:7px 13px}#t-movers td.rank{display:none}#t-movers td.why,#t-movers td.pc{grid-column:1/-1;min-width:0;text-align:left}
+#t-movers td[data-l]{grid-column:1/-1;display:flex;justify-content:space-between;padding:3px 13px}#t-movers td[data-l]::before{content:attr(data-l);font:14px var(--text);color:var(--dim)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <div class="head"><div><h1 id="head">Loading</h1><p class="dim" id="sub"></p></div><button class="go" id="scan">Scan now</button></div>
+  <div class="ruler" id="ruler" aria-label="Days ahead"></div>
+</div></header>
+<main class="wrap">
+  <div id="notes" role="status"></div>
+  <div class="tape" id="tape"></div>
+  <nav role="tablist" id="tabs"></nav>
+
+  <section id="t-movers">
+    <div class="bar">
+      <input type="search" id="q" placeholder="Symbol, name or news type" aria-label="Filter stocks">
+      <label>Turnover at least <select id="liq"><option value="0">any</option><option value="1e7" selected>₹1 crore</option><option value="1e8">₹10 crore</option><option value="1e9">₹100 crore</option></select></label>
+      <label>Size <select id="size"><option value="">all</option><option>large</option><option>mid</option><option>small</option><option>micro</option></select></label>
+      <label>Direction <select id="dir"><option value="">all</option><option>up</option><option>down</option><option>mixed</option><option>unclear</option></select></label>
+      <label><input type="checkbox" id="fno"> F&amp;O only</label>
+      <span class="dim" id="cnt"></span>
+    </div>
+    <div class="box"><table><thead><tr><th class="n">#<th>Stock<th class="n">Chance of 5%+ move<th>Direction<th>Why<th class="n">Close ₹ and last change<th class="n">Volume vs 20 sessions<th class="n">Turnover ₹ crore<th class="n">Market cap ₹ crore</tr></thead><tbody id="movers"></tbody></table></div><button class="more" id="more" hidden></button>
+  </section>
+
+  <section id="t-orders" hidden>
+    <div class="bar"><input type="search" id="oq" placeholder="Symbol, name, buyer or seller" aria-label="Filter orders and deals"><label>Show <select id="okind"><option value="">everything</option><option value="order win">orders won</option><option value="order cancelled">orders cancelled</option><option value="order amended">orders changed</option><option value="bulk deal buy">big buyers</option><option value="bulk deal sell">big sellers</option><option value="debt repaid">debt repaid</option></select></label><label>Size <select id="osize"><option value="0">any</option><option value=".01">1%+ of market cap</option><option value=".05">5%+ of market cap</option><option value=".2">20%+ of market cap</option></select></label><span class="dim" id="ocnt"></span></div>
+    <div class="box"><table><thead><tr><th>Time (IST)<th>Stock<th>What<th>Filing or deal<th class="n">Value ₹ crore<th class="n">Share of market cap<th class="n">Past year: same kind moved 5%+</tr></thead><tbody id="orders"></tbody></table></div>
+  </section>
+
+  <section id="t-dates" hidden>
+    <div class="bar"><input type="search" id="eq" placeholder="Symbol, name or event" aria-label="Filter events"><label>Day <select id="eday"><option value="">all</option></select></label><label><input type="checkbox" id="efno"> F&amp;O stocks and market events only</label><span class="dim" id="ecnt"></span></div>
+    <div class="box"><table><thead><tr><th>Stock<th>Event<th>Details<th class="n">Market cap ₹ crore<th>Source</tr></thead><tbody id="dates"></tbody></table></div>
+  </section>
+
+  <section id="t-market" hidden>
+    <div id="view"></div>
+    <h2>Global and index levels</h2><div class="box"><table><thead><tr><th>Name<th class="n">Last<th class="n">Previous close<th class="n">Change<th>As of (IST)</tr></thead><tbody id="quotes"></tbody></table></div>
+    <h2>FII and DII cash flows, ₹ crore</h2><div class="box"><table><thead><tr><th>Date<th>Who<th class="n">Bought<th class="n">Sold<th class="n">Net</tr></thead><tbody id="flows"></tbody></table></div>
+    <h2 id="banh">F&amp;O ban list</h2><p id="ban"></p>
+  </section>
+
+  <section id="t-news" hidden>
+    <div class="bar"><input type="search" id="nq" placeholder="Search all news" aria-label="Search news"><a id="csv" href="/news.csv">Download all as CSV</a><span class="dim" id="ncnt"></span></div>
+    <div class="box"><table><thead><tr><th>Time (IST)<th>Source<th>Stocks<th>Type<th>Headline<th class="n">₹ crore mentioned</tr></thead><tbody id="news"></tbody></table></div>
+  </section>
+
+  <section id="t-record" hidden><div id="bt"></div><div id="check"></div>
+    <div class="box"><table><thead><tr><th>Signal<th class="n">Cases<th class="n">Moved 5%+<th class="n">Rate<th class="n">Expected without it<th class="n">Times more likely<th class="n">Closed above market</tr></thead><tbody id="cal"></tbody></table></div>
+  </section>
+
+  <section id="t-sources" hidden>
+    <div class="bar"><span id="hcnt"></span></div>
+    <div class="box"><table><thead><tr><th>Source<th>Status<th class="n">Items<th>Newest item (IST)<th>Checked (IST)<th>Error</tr></thead><tbody id="health"></tbody></table></div>
+  </section>
+</main>
+<script>
+const $=i=>document.getElementById(i), TABS={movers:'Likely movers',orders:'Orders and deals',dates:'Important dates',market:'Market',news:'All news',record:'Track record',sources:'Sources'};
+let D, tab='movers', all=false;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const link=(u,t)=>/^https?:\/\//.test(u||'')?`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>`:esc(t);
+const n2=x=>x==null?'none':x.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const pc=x=>x==null?'none':(x*100).toFixed(2)+'%', cr=x=>x==null?'none':n2(x/1e7), t=s=>esc((s||'none').slice(0,16).replace('T',' '));
+const day=s=>new Date(s+'T00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
+const sg=x=>x>0?'up':x<0?'down':'', has=(q,...a)=>a.join(' ').toLowerCase().includes(q.trim().toLowerCase());
+const none=(n,m)=>`<tr><td colspan="${n}" class="dim">${m}</td></tr>`;
+
+$('tabs').innerHTML=Object.entries(TABS).map(([k,v])=>`<button role="tab" data-t="${k}" aria-controls="t-${k}">${v}</button>`).join('');
+function show(k){tab=k;history.replaceState(0,'','#'+k);for(const b of $('tabs').children)b.setAttribute('aria-selected',b.dataset.t==k);for(const x in TABS)$('t-'+x).hidden=x!=k;if(k=='news')news()}
+$('tabs').onclick=e=>e.target.dataset.t&&show(e.target.dataset.t);
+
+function movers(){
+  const min=+$('liq').value,a=D.picks.stocks.filter(s=>(s.turnover||0)>=min&&(!$('size').value||s.size==$('size').value)&&(!$('dir').value||s.dir==$('dir').value)&&(!$('fno').checked||s.fno)&&has($('q').value,s.symbol,s.name,...s.cats));
+  $('cnt').textContent=`${a.length} of ${D.picks.stocks.length} stocks with news or an event`;
+  const view=all?a:a.slice(0,50);$('more').hidden=a.length<=50||all;$('more').textContent=`Show all ${a.length}`;
+  $('movers').innerHTML=view.map((s,i)=>{
+    const li=[...s.events.map(e=>`<li>${day(e.d)}: ${link(e.url,e.title)} <span class="dim">${esc(e.src)}</span></li>`),...s.news.map(n=>`<li>${link(n.url,n.title)} <span class="dim">${esc(n.src)}, ${t(n.ts)}</span></li>`)],k=s.why?1:2;
+    return `<tr><td class="n rank">${i+1}<td><span class="sym">${esc(s.symbol)}</span> <span class="dim">${s.exchange}</span><br>${esc(s.name)}<br><span class="tag">${s.size}</span>${s.fno?'<span class="tag">F&amp;O</span>':''}${s.ban?'<span class="tag ban">F&amp;O ban</span>':''}${s.sme?'<span class="tag">SME</span>':''}
+    <td class="pc"><span class="p">${pc(s.p)}</span><div class="meter"><i style="width:${Math.min(100,s.p*100)}%"></i></div>${s.claude_p==null?'':`<span class="small">History ${pc(s.rule_p)}<br>Claude ${pc(s.claude_p)}</span>`}
+    <td><span class="dir ${s.dir}">${s.dir}</span><td class="why">${s.why?`<p class="say">${esc(s.why)}</p>`:''}${s.cats.map(c=>`<span class="tag">${esc(c)}</span>`).join('')}${s.signal!='none'?`<span class="tag">${esc(s.signal)}</span>`:''}<ul>${li.slice(0,k).join('')}</ul>${li.length>k?`<details><summary>${li.length-k} more</summary><ul>${li.slice(k).join('')}</ul></details>`:''}
+    <td class="n" data-l="Close and change"><span>${n2(s.close)}<br><span class="${sg(s.change)}">${pc(s.change)}</span></span><td class="n" data-l="Volume vs 20 sessions">${s.volx==null?'none':s.volx.toFixed(2)+'x'}<td class="n" data-l="Turnover ₹ crore">${cr(s.turnover)}<td class="n" data-l="Market cap ₹ crore">${n2(s.mcap)}</tr>`}).join('')||none(9,'No stocks match. Lower the turnover filter or clear the search.');
+}
+$('more').onclick=()=>{all=true;movers()};
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+function ruler(){
+  const by={};for(const e of D.events)(by[e.d]??=[]).push(e);
+  const s=new Date(D.picks.session+'T00:00'),out=[];
+  for(let i=0;i<24&&out.length<13;i++){const d=new Date(s);d.setDate(s.getDate()+i);const k=iso(d),ev=by[k]||[];
+    if([0,6].includes(d.getDay())&&!ev.length)continue;
+    const top=[...ev].sort((a,b)=>(a.isin?1:0)-(b.isin?1:0)||(b.mcap||0)-(a.mcap||0)),nm=[...new Set(top.map(e=>e.isin?e.nse||e.name:e.kind.replace('economy: ','')))].slice(0,2);
+    out.push(`<button data-d="${k}" class="${i?'':'next'}"><span class="wd">${d.toLocaleDateString('en-IN',{weekday:'short'})}</span><span class="dd">${d.getDate()} ${d.toLocaleDateString('en-IN',{month:'short'})}</span><span class="ct">${ev.length} event${ev.length==1?'':'s'}</span><span class="nm">${esc(nm.join(', '))}</span></button>`)}
+  $('ruler').innerHTML=out.join('');
+  const cur=$('eday').value;$('eday').innerHTML='<option value="">all</option>'+Object.keys(by).map(k=>`<option value="${k}">${day(k)}</option>`).join('');$('eday').value=by[cur]?cur:'';
+}
+$('ruler').onclick=e=>{const b=e.target.closest('[data-d]');if(!b)return;if(![...$('eday').options].some(o=>o.value==b.dataset.d))$('eday').add(new Option(day(b.dataset.d),b.dataset.d));$('eday').value=b.dataset.d;$('eq').value='';$('efno').checked=false;show('dates');dates();$('tabs').scrollIntoView({block:'start'})};
+function dates(){
+  const a=D.events.filter(e=>(!$('eday').value||e.d==$('eday').value)&&(!$('efno').checked||e.fno||!e.isin)&&has($('eq').value,e.nse,e.bse,e.name,e.kind,e.title));
+  $('ecnt').textContent=`${a.length} of ${D.events.length} events`;
+  let d='';
+  $('dates').innerHTML=a.map(e=>(e.d!=d?`<tr class="day${(d=e.d)==D.picks.session?' next':''}"><td colspan="5">${day(e.d)}${e.d==D.picks.session?', next session':''}</tr>`:'')+`<tr><td>${e.isin?`<span class="sym">${esc(e.nse||e.bse)}</span><br>${esc(e.name)}`:'<span class="sym">Whole market</span>'}${e.fno?' <span class="tag">F&amp;O</span>':''}<td>${esc(e.kind)}<td class="why">${link(e.url,e.title)}<td class="n">${e.isin?n2(e.mcap):''}<td>${esc(e.src)}</tr>`).join('')||none(5,'No events match.');
+}
+function orders(){
+  const min=+$('osize').value,g=D.bt?.groups||{},a=D.orders.filter(o=>(!$('okind').value||o.cat==$('okind').value)&&(!min||(o.crore&&o.mcap&&o.crore/o.mcap>=min))&&has($('oq').value,o.nse,o.bse,o.name,o.title));
+  $('ocnt').textContent=`${a.length} of ${D.orders.length} in the last 4 days`;
+  $('orders').innerHTML=a.map(o=>{const h=g[o.label];
+    return `<tr><td class="n">${t(o.ts)}<td><span class="sym">${esc(o.nse||o.bse)}</span><br>${esc(o.name)}${o.fno?' <span class="tag">F&amp;O</span>':''}<td><span class="dir ${o.dir>0?'up':o.dir<0?'down':''}">${esc(o.cat)}</span><td class="why">${link(o.url,o.title.replace(/ ?Announcement under Regulation 30 \(LODR\) ?- ?/i,' ').replace(/_/g,' '))} <span class="dim">${esc(o.src)}</span>${/announcements/.test(o.src)&&o.body?`<br><span class="small">${esc(o.body.slice(0,220))}</span>`:''}<td class="n" data-l="Value ₹ crore">${o.crore?n2(o.crore):'not stated'}<td class="n" data-l="Share of market cap">${o.crore&&o.mcap?pc(o.crore/o.mcap):''}<td class="n" data-l="Same kind, moved 5%+">${h?.n?`<span>${pc(h.sharp/h.n)}<br><span class="small">${h.sharp} of ${h.n}, usual ${pc(h.expected/h.n)}</span></span>`:''}</tr>`}).join('')||none(7,'No orders or deals match.');
+}
+function year(){
+  const b=D.bt;if(!b){$('bt').innerHTML='';return}
+  const rg=x=>x?`${pc(x[0])} to ${pc(x[1])}`:'too few';
+  $('bt').innerHTML=`<h2>What each kind of news did: one-year test, ${day(b.first)} to ${day(b.last)}, ${b.sessions} sessions</h2>
+  <p class="dim">Stocks with ₹1 crore+ turnover. Moves are measured against the middle stock that day, purchases against the average stock. Buying is at the first opening price after the news, before brokerage, tax and slippage. The range is where the true average sits 95 times in 100; if it includes zero, the average gain is not established.</p>
+  <div class="box"><table><thead><tr><th>News<th class="n">Cases<th class="n">Moved 5%+ next session<th class="n">Usual rate for such stocks<th class="n">Times more likely<th class="n">Closed above market<th class="n">Opening jump<th class="n">Bought at open, sold at close: average<th class="n">95% range<th class="n">Held ${b.hold} sessions: average<th class="n">95% range</tr></thead><tbody>${
+  Object.entries(b.groups).sort((x,y)=>y[1].lift-x[1].lift).map(([k,o])=>`<tr><td>${esc(k)}${/^(order (win|cancelled)|bulk deal (buy|sell))$/.test(k)?', share of market cap not known':''}<td class="n">${o.n}<td class="n">${o.n?`${o.sharp} (${pc(o.sharp/o.n)})<br><span class="small">${o.sharp_up} up, ${o.sharp-o.sharp_up} down</span>`:''}<td class="n">${o.n?pc(o.expected/o.n):''}<td class="n">${o.lift.toFixed(2)}x<td class="n">${o.n?pc(o.up/o.n):''}<td class="n ${sg(o.gap)}">${pc(o.gap)}<td class="n ${sg(o.day.mean)}">${pc(o.day.mean)}<td class="n">${rg(o.day.range)}<td class="n ${sg(o.hold.mean)}">${pc(o.hold.mean)}<td class="n">${rg(o.hold.range)}</tr>`).join('')}</tbody></table></div>
+  <h2>Every order cancellation in that year</h2><div class="box"><table><thead><tr><th>Filed (IST)<th>Stock<th>Filing<th class="n">Value ₹ crore<th class="n">Share of market cap<th class="n">Move that session<th class="n">From next open to close<th class="n">Next ${b.hold} sessions</tr></thead><tbody>${
+  b.cancelled.map(x=>`<tr><td class="n">${t(x.ts)}<br><span class="small">${x.shut?'market shut':'market open'}</span><td><span class="sym">${esc(x.symbol)}</span><br>${esc(x.name)}<td class="why">${link(x.url,x.text.slice(0,240))}<td class="n">${x.crore?n2(x.crore):'not stated'}<td class="n">${x.share?pc(x.share):''}<td class="n ${sg(x.move)}">${x.move==null?'':pc(x.move)}<td class="n ${sg(x.day)}">${x.day==null?'':pc(x.day)}<td class="n ${sg(x.hold)}">${x.hold==null?'':pc(x.hold)}</tr>`).join('')||none(8,'None found.')}</tbody></table></div>`;
+}
+async function news(){
+  const q=$('nq').value,a=await(await fetch('/api/news?q='+encodeURIComponent(q))).json();
+  if(q!=$('nq').value)return;
+  $('csv').href='/news.csv?q='+encodeURIComponent(q);$('ncnt').textContent=a.length==500?'Newest 500 shown. The CSV has everything.':a.length+' items';
+  $('news').innerHTML=a.map(n=>`<tr><td class="n">${t(n.ts)}<td>${esc(n.src)}<td>${esc(n.symbols||'')}<td class="${sg(n.dir)}">${esc(n.cat)}<td class="why">${link(n.url,n.title)}<td class="n">${!n.crore?'':n2(n.crore)}</tr>`).join('')||none(6,'No news matches.');
+}
+function rest(){
+  const c=D.cal,k=c?.check,bad=D.health.filter(h=>!h.ok),cl=D.claude,p=D.picks;
+  $('head').innerHTML='Could move on <mark>'+esc(new Date(p.session+'T00:00').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'}))+'</mark>';ruler();
+  $('sub').textContent=`News since ${t(p.since)}. Prices from ${p.price_date||'none'}. ${D.scanning?'Scanning now.':D.scan?'Last scan '+t(D.scan.at)+' IST, '+D.scan.new+' new items.':'First scan has not finished.'}${cl?.status=='ok'?` Claude ${cl.note}.`:''}`;
+  $('scan').disabled=D.scanning;$('scan').textContent=D.scanning?'Scanning, about a minute':'Scan now';
+  $('tape').innerHTML=(D.quotes||[]).filter(q=>['Nifty 50','Bank Nifty','India VIX','S&P 500','Nasdaq','Brent crude','USD/INR'].includes(q.name)).map(q=>`<div><span class="dim">${esc(q.name)}</span><b>${n2(q.last)}</b><span class="${sg(q.last-q.prev)}">${pc(q.last/q.prev-1)}</span></div>`).join('');
+  const N=[];
+  if(cl&&cl.status!='ok')N.push('Claude did not answer, so new stocks are scored on measured history only. '+cl.note);
+  if(bad.length)N.push(`${bad.length} of ${D.health.length} sources failed in the last scan: ${bad.map(h=>h.src).join(', ')}.`);
+  if(!c)N.push('No track record yet. Run: python scanner.py backfill 12');
+  $('notes').innerHTML=N.map(x=>`<p class="note">${esc(x)}</p>`).join('');
+  $('view').innerHTML=D.market_view?.length?`<h2>What could move the Nifty, per Claude</h2><ul class="lead">${D.market_view.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'';
+  $('quotes').innerHTML=(D.quotes||[]).map(q=>`<tr><td>${esc(q.name)}<td class="n">${n2(q.last)}<td class="n">${n2(q.prev)}<td class="n ${sg(q.last-q.prev)}">${pc(q.last/q.prev-1)}<td>${esc(q.at)}</tr>`).join('')||none(5,'No quotes yet.');
+  $('flows').innerHTML=(D.flows||[]).map(f=>`<tr><td>${esc(f.date)}<td>${esc(f.category)}<td class="n">${esc(f.buyValue)}<td class="n">${esc(f.sellValue)}<td class="n ${sg(+f.netValue)}">${esc(f.netValue)}</tr>`).join('')||none(5,'No flows yet.');
+  $('banh').textContent='F&O ban list'+(D.ban?.date?' for '+day(D.ban.date):'');$('ban').textContent=D.ban?.symbols.join(', ')||'None';
+  $('check').innerHTML=k?`<h2>Test on sessions the scoring had not seen, ${day(k.first)} to ${day(k.last)}</h2><div class="box"><table><thead><tr><th>Group<th class="n">Cases<th class="n">Right<th class="n">Rate<th class="n">Predicted</tr></thead><tbody>
+   <tr><td>Top 20 each day: moved 5%+<td class="n">${k.top_n}<td class="n">${k.top_sharp}<td class="n">${pc(k.top_sharp/k.top_n)}<td class="n">${pc(k.top_predicted/k.top_n)}</tr><tr><td>All stocks with ₹1 crore+ turnover: moved 5%+<td class="n">${k.all_n}<td class="n">${k.all_sharp}<td class="n">${pc(k.all_sharp/k.all_n)}<td></tr>
+   <tr><td>Direction guess matched the close<td class="n">${k.dir_n}<td class="n">${k.dir_right}<td class="n">${pc(k.dir_right/k.dir_n)}<td></tr></tbody></table></div><h2>What each signal did next session, ${day(c.days[0])} to ${day(c.days[1])}, ${c.sessions} sessions</h2>`:'<p>No track record yet.</p>';
+  $('cal').innerHTML=c?Object.entries(c.table).sort((a,b)=>b[1].lift-a[1].lift).map(([k,v])=>`<tr><td>${esc(k.replace('|',': '))}<td class="n">${v.n}<td class="n">${v.sharp}<td class="n">${pc(v.sharp/v.n)}<td class="n">${pc(v.expected/v.n)}<td class="n">${v.lift.toFixed(2)}x<td class="n">${pc(v.up/v.n)}</tr>`).join(''):none(7,'Nothing measured yet.');
+  $('hcnt').textContent=`${D.health.length-bad.length} of ${D.health.length} sources answered`;
+  $('health').innerHTML=D.health.map(h=>`<tr><td>${esc(h.src)}<td class="${h.ok?'up':'down'}">${h.ok?'ok':'failed'}<td class="n">${h.n}<td class="n">${t(h.latest)}<td class="n">${t(h.at)}<td>${esc(h.err||'')}</tr>`).join('')||none(6,'No scan yet.');
+}
+async function load(){
+  try{D=await(await fetch('/api/data')).json();rest();if(!document.querySelector('#movers details[open]'))movers();dates();orders();year()}
+  catch(e){$('notes').innerHTML='<p class="note">Cannot reach the scanner. Start it with start.bat, then reload.</p>'}
+  setTimeout(load,D?.scanning?5000:60000);
+}
+for(const i of['q','liq','size','dir','fno'])$(i).oninput=movers;for(const i of['eq','efno','eday'])$(i).oninput=dates;for(const i of['oq','okind','osize'])$(i).oninput=orders;
+let w;$('nq').oninput=()=>{clearTimeout(w);w=setTimeout(news,250)};
+$('scan').onclick=async()=>{$('scan').disabled=true;$('scan').textContent='Scanning';await fetch('/api/scan',{method:'POST',headers:{'X-Scan':'1'}});setTimeout(async()=>{D=await(await fetch('/api/data')).json();rest();const p=setInterval(async()=>{D=await(await fetch('/api/data')).json();rest();if(!D.scanning){clearInterval(p);movers();dates();orders();year()}},4000)},1000)};
+show(TABS[location.hash.slice(1)]?location.hash.slice(1):'movers');load();
+</script>
+</body>
+</html>
