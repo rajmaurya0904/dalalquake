@@ -37,7 +37,9 @@ k = lambda t: S.classify(t)[0]
 assert k("Closure of Trading Window for financial results") == "routine"
 assert k("Bondada bags order worth Rs 5,600 crore") == "order win"
 assert k("USFDA issues Form 483 with 5 observations") == "USFDA"
-assert k("Board Meeting Intimation for Unaudited Financial Results") == "results"
+assert k("Board Meeting Intimation for Unaudited Financial Results") == "results date set"      # results are not out yet
+assert k("Board meeting scheduled to be held on January 12 to approve results for the quarter") == "results date set" and k("Outcome of Board Meeting: board approved the financial results") == "results"
+assert k("Reply to Clarification- Financial results") == "routine"
 assert S.classify("CBI raids company offices")[1] == -1
 # money, dates, time zones
 assert S.crore("order of Rs 5,600 crore and Rs 20 lakh") == 5600
@@ -65,11 +67,34 @@ assert S.stamp("25-Dec-2026 12:47:55") == "2026-12-25T12:47:55"
 S.forward_dates(c, "INE018A01030", "results", "Board meeting to be held on January 12, 2027 to approve results for the quarter ended December 31, 2026", "BSE announcements", "", "2026-12-24T18:00:00")
 S.forward_dates(c, "INE062A01020", "results", "Board Meeting Intimation for results for the quarter ending 31/12/2026", "BSE announcements", "", "2026-12-24T18:00:00")
 assert [tuple(r) for r in c.execute("SELECT d,isin,kind FROM events")] == [("2027-01-12", "INE018A01030", "results")]
-# scoring: evidence raises the chance, never past the cap, unknown types change nothing
-cal = {"base": {"small": .05}, "table": {"news|order win": {"lift": 2.0}, "market|volume 5x+": {"lift": 3.0}}}
-assert S.chance(cal, "small", {"other"}, "none") == .05
-assert abs(S.chance(cal, "small", {"order win"}, "volume 5x+") - .3) < 1e-9
-assert S.chance({"base": {"small": .5}, "table": cal["table"]}, "small", {"order win"}, "volume 5x+") == .4
+# scoring: a jumpy stock and strong news both raise the chance, an unknown news type changes nothing, never past the ceiling
+calm, wild = ([(a, .02, 1000, 5e7)] * 21 for a in (.005, .06))
+assert S.own(calm[:3]) is None and S.own(wild)[2] == 1 and S.own(calm)[2] == 0
+W = {"w": [-3, 1] + [0] * 11 + [1, 0, 0], "mean": [S.own(calm)[0]] + [0] * 14, "sd": [1] * 15, "lifts": {"big": 3.0, "order win (20%+ of market cap)": 2.7}}
+pr = lambda h, *l: S.predict(W, S.features(S.own(h), 100, "none", l, {"big": 3.0, "dull": .5}))
+assert len(S.features(S.own(calm), 100, "none", (), {})) == 15
+assert pr(calm) == pr(calm, "never seen") == pr(calm, "dull") < pr(calm, "big") and pr(calm) < pr(wild)
+S._latest["model"] = W
+# learning finds the pattern it was given, and odds stay right although quiet days are thinned out
+import backtest as B, math, random
+S.DB = B.LIVE = S.Path(tempfile.mkdtemp()) / "t2.db"
+rnd = random.Random(3)
+R = []
+for n in range(20000):
+    jumpy = rnd.random() < .3
+    o = [float(jumpy)] + [rnd.random() for _ in range(6)]
+    R.append((n // 200, "x", o, 100, "none", {"big"} if n % 20 == 0 else (), rnd.random() < (.3 if n % 20 == 0 else .2 if jumpy else .04)))
+m = B.learn(R)
+got = lambda j, l=(): S.predict(m, S.features([float(j)] + [.5] * 6, 100, "none", l, m["lifts"]))
+assert abs(got(1) - .2) < .03 and abs(got(0) - .04) < .015 and m["lifts"]["big"] > 1.8 and got(0, {"big"}) > .12, (got(1), got(0), got(0, {"big"}), m["lifts"])
+
+# results figures: only the quarter itself is read, compared with the same quarter a year ago
+xml = '<in-capmkt:RevenueFromOperations contextRef="FourD" decimals="0">900</in-capmkt:RevenueFromOperations><in-capmkt:RevenueFromOperations contextRef="OneD" decimals="0">120</in-capmkt:RevenueFromOperations><x:ProfitLossForPeriod contextRef="OneD">-5.5</x:ProfitLossForPeriod>'
+assert S.result_figures(xml) == (120, -5.5) and S.result_figures("") == (None, None)
+assert [S.quarter_ago("2026-03-31", n) for n in (0, 1, 4)] == ["2026-03-31", "2025-12-31", "2025-03-31"] and S.quarter_ago("2026-12-31", 1) == "2026-09-30" and S.quarter_ago("2026-09-30", 0) == "2026-09-30"
+F = {("x", "2026-09-30", "C"): (120, 30), ("x", "2025-09-30", "C"): (100, 20), ("x", "2026-06-30", "C"): (110, 25), ("y", "2026-09-30", "C"): (120, -3), ("y", "2025-09-30", "C"): (100, -1), ("z", "2026-09-30", "C"): (1, 1)}
+assert S.growth(F.get, "x", "2026-09-30", "C")["verdict"] == "strong results" and S.growth(F.get, "z", "2026-09-30", "C") is None
+assert S.growth(F.get, "y", "2026-09-30", "C")["verdict"] == "weak results"        # a wider loss is worse, not growth
 
 # an order headline belongs to the winner, and its own value beats figures in the article
 S.save(c, M, "Mint Markets", "Bondada Engineering bags \u20b9103 crore order from State Bank of India", "order book of Rs 25,000 crore", "https://x.in/9", "2026-01-05T10:00:00")
@@ -90,10 +115,41 @@ def fake(prompt):
 assert S.judge(c, M, ask=fake)["status"] == "ok"
 assert {r[0] for r in c.execute("SELECT isin FROM verdicts")} == {"INE222A01011", "INE018A01030"}
 got = {s["symbol"]: s for s in S.picks(c)["stocks"]}
-assert got["BONDADA"]["dir"] == "up" and got["BONDADA"]["cats"] == ["order win (20%+ of market cap)"] and abs(got["BONDADA"]["p"] - .225) < 1e-9
+assert got["BONDADA"]["dir"] == "up" and got["BONDADA"]["cats"] == ["order win (20%+ of market cap)"] and abs(got["BONDADA"]["p"] - (got["BONDADA"]["rule_p"] + .4) / 2) < 1e-9 and got["BONDADA"]["rule_p"] <= .51
 S.save(c, M, "ET Markets", "Bondada Engineering wins second order", "", "https://x.in/3", ts)
 def broken(_): raise RuntimeError("not signed in")
 assert S.judge(c, M, ask=broken)["status"] == "ok"                 # asked moments ago, so not asked again
 assert S.judge(c, M, ask=broken, force=True)["status"] == "error"
 assert c.execute("SELECT COUNT(*) FROM verdicts").fetchone()[0] == 2
+
+# scorecard: the list is frozen once the market opens, and graded only when prices for that day exist
+real, nxt = S.now, nxt.isoformat()
+S.now = lambda: S.datetime.fromisoformat(nxt + "T08:59:00")
+assert S.save_picks(c) == 2 and S.grade(c)["sessions"] == 0 and S.grade(c)["waiting"] == [nxt]
+S.now = lambda: S.datetime.fromisoformat(nxt + "T09:00:00")
+assert S.save_picks(c) == 0 and c.execute("SELECT COUNT(*) FROM saved").fetchone()[0] == 2
+c.executemany("INSERT INTO prices(d,isin,close,prev,high,low,vol,value) VALUES(?,?,?,?,?,?,?,?)", [(nxt, i, x, 100, x, 99, 1e6, 1e8) for i, x in (("INE222A01011", 110), ("INE018A01030", 100), ("INE062A01020", 100))])
+g = S.grade(c)
+assert g["sessions"] == 1 and g["groups"]["Top 20, every stock"]["n"] == 2 and g["groups"]["Top 20, every stock"]["sharp"] == 1
+assert g["claude"]["n"] == 2 and abs(g["claude"]["Claude only"]["error"] - (.6 ** 2 + .4 ** 2) / 2) < 1e-9 and g["direction"]["Claude"] == {"n": 2, "right": 1}
+# market hours: only strong kinds of filing, one row per stock and kind, nothing outside 09:00 to 15:30 or on a holiday
+S.now = lambda: S.datetime.fromisoformat(nxt + "T11:00:00")
+W["lifts"] |= {"results": 4.0, "weak results": 4.5, "dividend": 1.5}
+for src, sub, tm in (("NSE", "Outcome of Board Meeting: financial results for the quarter", "10:05"), ("BSE", "Outcome of Board Meeting: financial results for the quarter", "10:07"), ("NSE", "Financial results", "08:55"), ("NSE", "Dividend declared", "10:30")):
+    S.save(c, M, src + " announcements", "Larsen & Toubro Limited: " + sub, "", f"https://x.in/{tm}", f"{nxt}T{tm}:00", ["INE018A01030"])
+S._latest.pop("at", None)
+assert S.market_open(c) and [(x["symbol"], x["label"], x["ts"][11:16], x["lift"]) for x in S.alerts(c)] == [("LT", "results", "10:05", 4.0)]
+q = "2026-09-30"
+c.executemany("INSERT INTO results VALUES(?,?,?,?,?,?)", [("INE018A01030", q, "C", f"{nxt}T10:20:00", 100, 5), ("INE018A01030", "2025-09-30", "C", "2025-11-01T10:00:00", 100, 9)])
+x = S.alerts(c)[0]
+assert (x["label"], x["dir"], x["lift"]) == ("weak results", -1, 4.5)
+c.execute("DELETE FROM verdicts")            # Claude's own call would come first
+lt = next(s for s in S.picks(c)["stocks"] if s["symbol"] == "LT")
+assert lt["dir"] == "down" and "weak results" in lt["cats"] and abs(lt["results"]["profit"] + 4 / 9) < 1e-9
+S.now = lambda: S.datetime.fromisoformat(nxt + "T15:30:00")
+assert not S.market_open(c)
+S.now = lambda: S.datetime.fromisoformat(nxt + "T11:00:00")
+S.meta(c, "holidays", {nxt: "holiday"})
+assert not S.market_open(c) and S.alerts(c) == []
+S.now = real
 print("all checks passed")

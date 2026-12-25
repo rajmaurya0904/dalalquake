@@ -5,7 +5,7 @@
 Many big moves on Dalal Street have a first tremor: the filing, order win, stake sale or results date that shows up
 before the stock jumps or falls. DalalQuake scans NSE and BSE for those tremors and ranks them.
 
-![Likely movers for the next session, each with a chance, a direction and the news behind it](docs/movers.png)
+![Likely movers for the next session, each with a chance, a direction and the reason](docs/movers.png)
 
 ## The problem
 
@@ -22,7 +22,10 @@ before the stock jumps or falls. DalalQuake scans NSE and BSE for those tremors 
 | Is this order big? | Order value read from the filing's PDF, as a share of the company's market cap |
 | What is coming up? | Results, dividends, board meetings, expiries, RBI, US Fed and Budget dates |
 | Who is buying or selling? | Named buyers and sellers in bulk and block deals |
+| Were the results good? | Profit and sales against a year ago, read from the company's filing |
+| What just landed? | An alert within about two minutes when results, a big order or a stake sale is filed while the market is open |
 | Does this kind of news really move stocks? | How often it did over the past year, next to the usual rate |
+| Can I trust the list? | A daily scorecard: every list is saved before the market opens and graded after it closes |
 
 It runs on your own computer, uses only Python's standard library, and needs no API keys.
 
@@ -47,8 +50,7 @@ It runs on your own computer, uses only Python's standard library, and needs no 
 
 1. Install Python 3.13 and download this repository:
    `git clone https://github.com/rajmaurya0904/dalalquake.git`
-2. First time only: `python scanner.py backfill 12` (loads price and filing history, measures the track record)
-3. Double-click `start.bat`. The dashboard opens at http://127.0.0.1:8765 and rescans every 15 minutes while the window stays open.
+2. Double-click `start.bat`. The dashboard opens at http://127.0.0.1:8765 and rescans every 15 minutes while the window stays open.
    On macOS or Linux run `python3 app.py --open` (written and tested on Windows only).
 
 ## Claude (optional)
@@ -60,19 +62,48 @@ If Claude is not signed in or hits a limit, the dashboard says so and scores on 
 
 ## How the chance is worked out
 
-Rate at which stocks of that size move 5%+ against the day's median stock, multiplied by how much more often
-stocks moved after the same type of filing and the same volume or price signal. Both come from the Track record tab.
-That figure is capped at 40%, because higher scores did not hold up when tested.
-Where Claude has read the news, the figure shown is the average of that and Claude's own estimate.
-Run `python scanner.py backfill 12` weekly to extend the history.
+Every stock with ₹1 crore+ turnover gets a score, with or without news. A small model (logistic regression, plain Python) weighs how jumpy the
+stock has been over its last 20 sessions, its size, its last day's volume and move, and the strongest news about it.
+The weights ship in `model.json`, so a new install works at once. Where Claude has read the news, the figure shown is the average of the model's and Claude's.
+
+Learned on the first 150 sessions of the year, then checked on the next 100, which it had not seen:
+
+| Top 20 stocks each day | Picks | Moved 5%+ | Rate | Rate it promised |
+|---|---|---|---|---|
+| Every stock | 2000 | 738 | 36.90% | 34.13% |
+| Only stocks with news | 2000 | 496 | 24.80% | 24.96% |
+| Any stock, for comparison | 155807 | 8805 | 5.65% | |
+
+Scores above 30% ran too high in that check and were scaled down to match it, so the last column is not an independent result for them.
+The list says a stock may move sharply. It is much weaker at saying which way, and jumpy small companies fill the top of it.
+Tick "With news or an event only" to leave the others out.
+
+## Results season
+
+Profit and sales come from the results file each company sends NSE, compared with the same quarter a year earlier. Of the results that moved a stock 5% or more:
+
+| Results | Moves of 5%+ | Up | Down |
+|---|---|---|---|
+| Strong: profit up 25%+, sales up 15%+, profit also up on the last quarter | 310 | 229 (73.87%) | 81 |
+| Weak: profit below last year | 338 | 68 (20.12%) | 270 |
+| In between | 395 | 187 (47.34%) | 208 |
+
+The split held in all three quarters tested (January to September 2026). The move is mostly in the opening price: buying strong results at the next open and selling
+at the close lost 0.95% on average.
+
+## Alerts while the market is open
+
+With the dashboard open, new NSE and BSE filings are read every minute from 09:00 to 15:30. Only kinds that made a 5%+ move at least twice as likely are shown:
+1 to 3 on the ordinary days checked, about 15 in results season. "Notify me on this computer" also sends them as browser notifications.
+Those odds were measured on filings made while the market was shut. Whether an alert during the day leaves time to act has not been tested.
 
 ## Orders, cancellations and big deals
 
 The Orders and deals tab lists orders won, orders cancelled or changed, and named buyers and sellers in bulk and block deals.
 Order values are read from the filing's PDF with `pdftotext`, which comes with Git for Windows. Without it, only values in headlines are used.
 
-`python backtest.py fetch` downloads a year of history into `backtest.db` (about 15 minutes, safe to stop and rerun).
-`python backtest.py` runs the test. It covers filings by NSE-listed companies. Results show in the Track record tab, and `python scanner.py calibrate` feeds them into the scores.
+`python backtest.py fetch` downloads a year of history into `backtest.db` (well over 15 minutes, safe to stop and rerun).
+`python backtest.py` runs the test on filings by NSE-listed companies and writes new weights to `model.json`. Do both every month or so to keep the scores current.
 
 ## What a year of history showed
 
@@ -81,10 +112,12 @@ that day, before brokerage, tax and slippage.
 
 | News | Cases | Moved 5%+ next session | Usual rate | Opening jump | Buy at next open, hold 5 sessions |
 |---|---|---|---|---|---|
-| Results | 4195 | 26.41% | 6.08% | 0.09% | -0.96% |
-| Order worth 20%+ of market cap | 74 | 32.43% | 7.71% | 4.27% | -1.66% |
+| Results | 3916 | 27.99% | 6.05% | 0.10% | -1.03% |
+| Results, strong | 985 | 31.47% | 7.97% | 2.48% | -1.18% |
+| Results, weak | 1206 | 28.03% | 6.78% | -1.88% | -0.86% |
+| Order worth 20%+ of market cap | 75 | 32.00% | 7.67% | 4.25% | -1.69% |
 | Order worth 5 to 20% | 140 | 20.00% | 6.82% | 2.71% | -0.84% |
-| Order worth under 1% | 159 | 4.40% | 5.53% | 0.63% | -1.22% |
+| Order worth under 1% | 160 | 4.38% | 5.56% | 0.64% | -1.25% |
 | Order cancelled | 14 | 28.57% | 5.82% | 0.11% | -2.30% |
 
 Big orders do move stocks, but the gain is in the opening jump: buying after it lost money on average.
@@ -92,7 +125,7 @@ This is one year and only companies still listed today, and 14 cancellations are
 
 ## Data
 
-No market data is included in this repository. The scanner downloads it from NSE, BSE and public news feeds to your computer.
+No market data is included in this repository, only weights and totals worked out from it (`model.json`). The scanner downloads it from NSE, BSE and public news feeds to your computer.
 Their terms apply to your use of it, so check them before you republish or sell anything built on it. Keep the request delays in place.
 
 ## Files
@@ -102,6 +135,7 @@ Their terms apply to your use of it, so check them before you republish or sell 
 | `scanner.py` | Sources, matching, rules, scoring, Claude |
 | `app.py`, `index.html` | Dashboard. Local only, no login: add one before hosting it |
 | `backtest.py` | One-year test of what each kind of filing did to the price; orders, cancellations, debt repayments and deals split by size |
+| `model.json` | Score weights and the one-year test totals, written by `backtest.py` |
 | `key_dates.csv` | Policy dates you can edit |
 | `test_scanner.py` | Self-check: `python test_scanner.py` |
 

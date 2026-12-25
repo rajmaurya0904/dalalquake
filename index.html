@@ -38,6 +38,8 @@ td.why{min-width:320px}.sym{font:600 18px/1.2 var(--num)}.say{font-size:15px;mar
 .day td{background:var(--soft)!important;font:600 18px var(--num);padding:14px 13px 9px}.day.next td{background:var(--marksoft)!important;box-shadow:inset 5px 0 var(--mark)}
 summary{cursor:pointer;color:var(--acc);padding:3px 0}ul{margin:3px 0;padding-left:18px}li{margin:3px 0}.lead li{font-size:17px;margin:7px 0;max-width:80ch}
 .note{border:1px solid #efd693;background:var(--marksoft);border-radius:10px;padding:10px 15px;margin:14px 0 0}.more{display:block;margin:14px auto 0}main{padding-bottom:60px}[hidden]{display:none!important}
+#alerts{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--mark);border-radius:12px;padding:12px 18px;margin:16px 0 0}#alerts h2{margin:0}#alerts .bar{margin:0 0 6px;justify-content:space-between}
+#alerts li{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline;border-top:1px solid var(--line);padding:7px 0;margin:0}#alerts ul{list-style:none;padding:0;margin:0}#alerts time{font-family:var(--num);color:var(--dim)}#alerts a{flex:1 1 320px}
 @media(min-width:1180px){.box{overflow:visible}th{position:sticky;top:0;z-index:1}}
 @media(max-width:760px){.wrap{padding:0 14px}.go{width:100%}#t-movers thead{display:none}#t-movers tr{display:grid;grid-template-columns:1fr auto;border-bottom:8px solid var(--bg)}#t-movers td{border:0;padding:7px 13px}#t-movers td.rank{display:none}#t-movers td.why,#t-movers td.pc{grid-column:1/-1;min-width:0;text-align:left}
 #t-movers td[data-l]{grid-column:1/-1;display:flex;justify-content:space-between;padding:3px 13px}#t-movers td[data-l]::before{content:attr(data-l);font:14px var(--text);color:var(--dim)}}
@@ -51,6 +53,7 @@ summary{cursor:pointer;color:var(--acc);padding:3px 0}ul{margin:3px 0;padding-le
 </div></header>
 <main class="wrap">
   <div id="notes" role="status"></div>
+  <div id="alerts" hidden></div>
   <div class="tape" id="tape"></div>
   <nav role="tablist" id="tabs"></nav>
 
@@ -60,6 +63,7 @@ summary{cursor:pointer;color:var(--acc);padding:3px 0}ul{margin:3px 0;padding-le
       <label>Turnover at least <select id="liq"><option value="0">any</option><option value="1e7" selected>₹1 crore</option><option value="1e8">₹10 crore</option><option value="1e9">₹100 crore</option></select></label>
       <label>Size <select id="size"><option value="">all</option><option>large</option><option>mid</option><option>small</option><option>micro</option></select></label>
       <label>Direction <select id="dir"><option value="">all</option><option>up</option><option>down</option><option>mixed</option><option>unclear</option></select></label>
+      <label><input type="checkbox" id="fresh"> With news or an event only</label>
       <label><input type="checkbox" id="fno"> F&amp;O only</label>
       <span class="dim" id="cnt"></span>
     </div>
@@ -88,8 +92,7 @@ summary{cursor:pointer;color:var(--acc);padding:3px 0}ul{margin:3px 0;padding-le
     <div class="box"><table><thead><tr><th>Time (IST)<th>Source<th>Stocks<th>Type<th>Headline<th class="n">₹ crore mentioned</tr></thead><tbody id="news"></tbody></table></div>
   </section>
 
-  <section id="t-record" hidden><div id="bt"></div><div id="check"></div>
-    <div class="box"><table><thead><tr><th>Signal<th class="n">Cases<th class="n">Moved 5%+<th class="n">Rate<th class="n">Expected without it<th class="n">Times more likely<th class="n">Closed above market</tr></thead><tbody id="cal"></tbody></table></div>
+  <section id="t-record" hidden><div id="card"></div><div id="check"></div><div id="bt"></div>
   </section>
 
   <section id="t-sources" hidden>
@@ -112,15 +115,17 @@ $('tabs').innerHTML=Object.entries(TABS).map(([k,v])=>`<button role="tab" data-t
 function show(k){tab=k;history.replaceState(0,'','#'+k);for(const b of $('tabs').children)b.setAttribute('aria-selected',b.dataset.t==k);for(const x in TABS)$('t-'+x).hidden=x!=k;if(k=='news')news()}
 $('tabs').onclick=e=>e.target.dataset.t&&show(e.target.dataset.t);
 
+const chg=x=>x==null?'not known':(x>0?'+':'')+(Math.abs(x)>=10?'over 10 times':pc(x));
+const grow=g=>`<p class="say">Quarter to ${day(g.q)}, on a year ago: profit <b class="${sg(g.profit)}">${chg(g.profit)}</b>, sales <b class="${sg(g.sales)}">${chg(g.sales)}</b>. Profit on the quarter before: ${chg(g.profit_q)}.</p>`;
 function movers(){
-  const min=+$('liq').value,a=D.picks.stocks.filter(s=>(s.turnover||0)>=min&&(!$('size').value||s.size==$('size').value)&&(!$('dir').value||s.dir==$('dir').value)&&(!$('fno').checked||s.fno)&&has($('q').value,s.symbol,s.name,...s.cats));
-  $('cnt').textContent=`${a.length} of ${D.picks.stocks.length} stocks with news or an event`;
+  const min=+$('liq').value,a=D.picks.stocks.filter(s=>(s.turnover||0)>=min&&(!$('size').value||s.size==$('size').value)&&(!$('dir').value||s.dir==$('dir').value)&&(!$('fno').checked||s.fno)&&(!$('fresh').checked||s.fresh)&&has($('q').value,s.symbol,s.name,...s.cats));
+  $('cnt').textContent=`${a.length} of ${D.picks.stocks.length} stocks`;
   const view=all?a:a.slice(0,50);$('more').hidden=a.length<=50||all;$('more').textContent=`Show all ${a.length}`;
   $('movers').innerHTML=view.map((s,i)=>{
     const li=[...s.events.map(e=>`<li>${day(e.d)}: ${link(e.url,e.title)} <span class="dim">${esc(e.src)}</span></li>`),...s.news.map(n=>`<li>${link(n.url,n.title)} <span class="dim">${esc(n.src)}, ${t(n.ts)}</span></li>`)],k=s.why?1:2;
     return `<tr><td class="n rank">${i+1}<td><span class="sym">${esc(s.symbol)}</span> <span class="dim">${s.exchange}</span><br>${esc(s.name)}<br><span class="tag">${s.size}</span>${s.fno?'<span class="tag">F&amp;O</span>':''}${s.ban?'<span class="tag ban">F&amp;O ban</span>':''}${s.sme?'<span class="tag">SME</span>':''}
     <td class="pc"><span class="p">${pc(s.p)}</span><div class="meter"><i style="width:${Math.min(100,s.p*100)}%"></i></div>${s.claude_p==null?'':`<span class="small">History ${pc(s.rule_p)}<br>Claude ${pc(s.claude_p)}</span>`}
-    <td><span class="dir ${s.dir}">${s.dir}</span><td class="why">${s.why?`<p class="say">${esc(s.why)}</p>`:''}${s.cats.map(c=>`<span class="tag">${esc(c)}</span>`).join('')}${s.signal!='none'?`<span class="tag">${esc(s.signal)}</span>`:''}<ul>${li.slice(0,k).join('')}</ul>${li.length>k?`<details><summary>${li.length-k} more</summary><ul>${li.slice(k).join('')}</ul></details>`:''}
+    <td><span class="dir ${s.dir}">${s.dir}</span><td class="why">${s.why?`<p class="say">${esc(s.why)}</p>`:''}${s.cats.map(c=>`<span class="tag">${esc(c)}</span>`).join('')}${s.results?grow(s.results):''}${!s.fresh&&s.swings?`<p class="say">No news found. Moved 5%+ on ${s.swings[0]} of its last ${s.swings[1]} sessions.</p>`:''}${s.signal!='none'?`<span class="tag">${esc(s.signal)}</span>`:''}<ul>${li.slice(0,k).join('')}</ul>${li.length>k?`<details><summary>${li.length-k} more</summary><ul>${li.slice(k).join('')}</ul></details>`:''}
     <td class="n" data-l="Close and change"><span>${n2(s.close)}<br><span class="${sg(s.change)}">${pc(s.change)}</span></span><td class="n" data-l="Volume vs 20 sessions">${s.volx==null?'none':s.volx.toFixed(2)+'x'}<td class="n" data-l="Turnover ₹ crore">${cr(s.turnover)}<td class="n" data-l="Market cap ₹ crore">${n2(s.mcap)}</tr>`}).join('')||none(9,'No stocks match. Lower the turnover filter or clear the search.');
 }
 $('more').onclick=()=>{all=true;movers()};
@@ -148,15 +153,35 @@ function orders(){
   $('orders').innerHTML=a.map(o=>{const h=g[o.label];
     return `<tr><td class="n">${t(o.ts)}<td><span class="sym">${esc(o.nse||o.bse)}</span><br>${esc(o.name)}${o.fno?' <span class="tag">F&amp;O</span>':''}<td><span class="dir ${o.dir>0?'up':o.dir<0?'down':''}">${esc(o.cat)}</span><td class="why">${link(o.url,o.title.replace(/ ?Announcement under Regulation 30 \(LODR\) ?- ?/i,' ').replace(/_/g,' '))} <span class="dim">${esc(o.src)}</span>${/announcements/.test(o.src)&&o.body?`<br><span class="small">${esc(o.body.slice(0,220))}</span>`:''}<td class="n" data-l="Value ₹ crore">${o.crore?n2(o.crore):'not stated'}<td class="n" data-l="Share of market cap">${o.crore&&o.mcap?pc(o.crore/o.mcap):''}<td class="n" data-l="Same kind, moved 5%+">${h?.n?`<span>${pc(h.sharp/h.n)}<br><span class="small">${h.sharp} of ${h.n}, usual ${pc(h.expected/h.n)}</span></span>`:''}</tr>`}).join('')||none(7,'No orders or deals match.');
 }
+let seen;
+function alerts(){
+  const a=D.alerts,ask='Notification'in window&&Notification.permission=='default';
+  $('alerts').hidden=!D.open&&!a.length;
+  $('alerts').innerHTML=`<div class="bar"><h2>Filed while the market was open today</h2>${ask?'<button id="bell">Notify me on this computer</button>':''}</div>`+(a.length?`<ul>${a.slice(0,8).map(x=>`<li><time>${esc(x.ts.slice(11,16))}</time><span class="sym">${esc(x.symbol)}</span><span class="dir ${x.dir>0?'up':x.dir<0?'down':''}">${esc(x.label)}</span>${x.crore?`<span>₹${n2(x.crore)} crore</span>`:''}${link(x.url,x.title.slice(0,150))}<span class="small">5%+ move ${x.lift.toFixed(2)}x more likely after such news</span></li>`).join('')}</ul>${a.length>8?`<details><summary>${a.length-8} more</summary><ul>${a.slice(8).map(x=>`<li><time>${esc(x.ts.slice(11,16))}</time><span class="sym">${esc(x.symbol)}</span><span>${esc(x.label)}</span>${link(x.url,x.title.slice(0,150))}</li>`).join('')}</ul></details>`:''}`:'<p class="dim">Nothing yet. Results, big orders and stake sales show up here within about two minutes of the filing.</p>');
+  if(ask)$('bell').onclick=async()=>{await Notification.requestPermission();alerts()};
+  if(seen&&'Notification'in window&&Notification.permission=='granted')for(const x of a.filter(x=>!seen.has(x.id)).slice(0,5))new Notification(`${x.symbol}: ${x.label}`,{body:x.title.slice(0,180),tag:x.id});
+  seen=new Set(a.map(x=>x.id));
+}
+function card(){
+  const g=D.grade,k=D.check,row=(n,a,b,c)=>`<tr><td>${n}<td class="n">${a}<td class="n">${b}<td class="n">${a?pc(b/a):''}<td class="n">${c==null?'':pc(c/a)}</tr>`,head='<th class="n">Picks<th class="n">Moved 5%+<th class="n">Rate<th class="n">Rate the scores promised';
+  let h=`<h2>Daily scorecard</h2>`;
+  if(!g?.sessions)h+=`<p>No day graded yet. ${g?.waiting?.length?`The list for ${day(g.waiting[0])} is saved and gets graded once that day's closing prices are out.`:'The first list is saved at the next scan.'}</p>`;
+  else{
+    h+=`<p class="dim">Each list is frozen at 9:00 before the market opens and graded after it closes. ${g.sessions} session${g.sessions>1?'s':''}, ${day(g.days[0])} to ${day(g.days[g.sessions-1])}. Stocks with ₹1 crore+ turnover.</p><div class="box"><table><thead><tr><th>List${head}</tr></thead><tbody>${Object.entries(g.groups).map(([n,x])=>row(esc(n),x.n,x.sharp,x.said)).join('')}</tbody></table></div>`;
+    if(g.claude)h+=`<h2>Does Claude help?</h2><p class="dim">The same ${g.claude.n} stocks scored three ways; ${g.claude.sharp} moved 5%+. Lower error is better.</p><div class="box"><table><thead><tr><th>Score<th class="n">Moves it promised<th class="n">Moves that came<th class="n">Error</tr></thead><tbody>${Object.entries(g.claude).filter(([,x])=>x?.error!=null).map(([n,x])=>`<tr><td>${esc(n)}<td class="n">${n2(x.said)}<td class="n">${g.claude.sharp}<td class="n">${x.error.toFixed(4)}</tr>`).join('')}</tbody></table></div>`;
+    h+=`<h2>Up or down called right</h2><div class="box"><table><thead><tr><th>Called by<th class="n">Calls<th class="n">Right<th class="n">Rate</tr></thead><tbody>${Object.entries(g.direction).map(([n,x])=>`<tr><td>${n}<td class="n">${x.n}<td class="n">${x.right}<td class="n">${x.n?pc(x.right/x.n):''}</tr>`).join('')}</tbody></table></div>`}
+  $('card').innerHTML=h;
+  $('check').innerHTML=`<h2>Test on ${k.sessions} past sessions the scoring had not seen, ${day(k.first)} to ${day(k.last)}</h2><div class="box"><table><thead><tr><th>List${head}</tr></thead><tbody>${Object.entries(k.top).map(([n,x])=>row(`Top 20 each day, ${esc(n)}`,x.n,x.sharp,x.said)).join('')}${row('Any stock with ₹1 crore+ turnover',k.all[0],k.all[1])}</tbody></table></div>
+  <h2>When it said this chance, how often did it happen</h2><div class="box"><table><thead><tr><th>Chance shown<th class="n">Cases<th class="n">Average said<th class="n">Came true</tr></thead><tbody>${k.bands.map(b=>`<tr><td>${b.hi==1?`${b.lo*100}% or more`:`${b.lo*100}% to ${b.hi*100}%`}<td class="n">${b.n}<td class="n">${pc(b.said)}<td class="n">${pc(b.got)}</tr>`).join('')}</tbody></table></div>`;
+}
 function year(){
   const b=D.bt;if(!b){$('bt').innerHTML='';return}
   const rg=x=>x?`${pc(x[0])} to ${pc(x[1])}`:'too few';
   $('bt').innerHTML=`<h2>What each kind of news did: one-year test, ${day(b.first)} to ${day(b.last)}, ${b.sessions} sessions</h2>
   <p class="dim">Stocks with ₹1 crore+ turnover. Moves are measured against the middle stock that day, purchases against the average stock. Buying is at the first opening price after the news, before brokerage, tax and slippage. The range is where the true average sits 95 times in 100; if it includes zero, the average gain is not established.</p>
   <div class="box"><table><thead><tr><th>News<th class="n">Cases<th class="n">Moved 5%+ next session<th class="n">Usual rate for such stocks<th class="n">Times more likely<th class="n">Closed above market<th class="n">Opening jump<th class="n">Bought at open, sold at close: average<th class="n">95% range<th class="n">Held ${b.hold} sessions: average<th class="n">95% range</tr></thead><tbody>${
-  Object.entries(b.groups).sort((x,y)=>y[1].lift-x[1].lift).map(([k,o])=>`<tr><td>${esc(k)}${/^(order (win|cancelled)|bulk deal (buy|sell))$/.test(k)?', share of market cap not known':''}<td class="n">${o.n}<td class="n">${o.n?`${o.sharp} (${pc(o.sharp/o.n)})<br><span class="small">${o.sharp_up} up, ${o.sharp-o.sharp_up} down</span>`:''}<td class="n">${o.n?pc(o.expected/o.n):''}<td class="n">${o.lift.toFixed(2)}x<td class="n">${o.n?pc(o.up/o.n):''}<td class="n ${sg(o.gap)}">${pc(o.gap)}<td class="n ${sg(o.day.mean)}">${pc(o.day.mean)}<td class="n">${rg(o.day.range)}<td class="n ${sg(o.hold.mean)}">${pc(o.hold.mean)}<td class="n">${rg(o.hold.range)}</tr>`).join('')}</tbody></table></div>
-  <h2>Every order cancellation in that year</h2><div class="box"><table><thead><tr><th>Filed (IST)<th>Stock<th>Filing<th class="n">Value ₹ crore<th class="n">Share of market cap<th class="n">Move that session<th class="n">From next open to close<th class="n">Next ${b.hold} sessions</tr></thead><tbody>${
-  b.cancelled.map(x=>`<tr><td class="n">${t(x.ts)}<br><span class="small">${x.shut?'market shut':'market open'}</span><td><span class="sym">${esc(x.symbol)}</span><br>${esc(x.name)}<td class="why">${link(x.url,x.text.slice(0,240))}<td class="n">${x.crore?n2(x.crore):'not stated'}<td class="n">${x.share?pc(x.share):''}<td class="n ${sg(x.move)}">${x.move==null?'':pc(x.move)}<td class="n ${sg(x.day)}">${x.day==null?'':pc(x.day)}<td class="n ${sg(x.hold)}">${x.hold==null?'':pc(x.hold)}</tr>`).join('')||none(8,'None found.')}</tbody></table></div>`;
+  Object.entries(b.groups).sort((x,y)=>y[1].lift-x[1].lift).map(([k,o])=>`<tr><td>${esc(k)}${/^(order (win|cancelled)|bulk deal (buy|sell))$/.test(k)?', share of market cap not known':''}<td class="n">${o.n}<td class="n">${o.n?`${o.sharp} (${pc(o.sharp/o.n)})<br><span class="small">${o.sharp_up} up, ${o.sharp-o.sharp_up} down</span>`:''}<td class="n">${o.n?pc(o.expected/o.n):''}<td class="n">${o.lift.toFixed(2)}x<td class="n">${o.n?pc(o.up/o.n):''}<td class="n ${sg(o.gap)}">${pc(o.gap)}<td class="n ${sg(o.day.mean)}">${pc(o.day.mean)}<td class="n">${rg(o.day.range)}<td class="n ${sg(o.hold.mean)}">${pc(o.hold.mean)}<td class="n">${rg(o.hold.range)}</tr>`).join('')}</tbody></table></div>${b.cancelled?`<h2>Every order cancellation in that year</h2><div class="box"><table><thead><tr><th>Filed (IST)<th>Stock<th>Filing<th class="n">Value ₹ crore<th class="n">Share of market cap<th class="n">Move that session<th class="n">From next open to close<th class="n">Next ${b.hold} sessions</tr></thead><tbody>${
+  b.cancelled.map(x=>`<tr><td class="n">${t(x.ts)}<br><span class="small">${x.shut?'market shut':'market open'}</span><td><span class="sym">${esc(x.symbol)}</span><br>${esc(x.name)}<td class="why">${link(x.url,x.text.slice(0,240))}<td class="n">${x.crore?n2(x.crore):'not stated'}<td class="n">${x.share?pc(x.share):''}<td class="n ${sg(x.move)}">${x.move==null?'':pc(x.move)}<td class="n ${sg(x.day)}">${x.day==null?'':pc(x.day)}<td class="n ${sg(x.hold)}">${x.hold==null?'':pc(x.hold)}</tr>`).join('')||none(8,'None found.')}</tbody></table></div>`:''}`;
 }
 async function news(){
   const q=$('nq').value,a=await(await fetch('/api/news?q='+encodeURIComponent(q))).json();
@@ -165,7 +190,7 @@ async function news(){
   $('news').innerHTML=a.map(n=>`<tr><td class="n">${t(n.ts)}<td>${esc(n.src)}<td>${esc(n.symbols||'')}<td class="${sg(n.dir)}">${esc(n.cat)}<td class="why">${link(n.url,n.title)}<td class="n">${!n.crore?'':n2(n.crore)}</tr>`).join('')||none(6,'No news matches.');
 }
 function rest(){
-  const c=D.cal,k=c?.check,bad=D.health.filter(h=>!h.ok),cl=D.claude,p=D.picks;
+  const bad=D.health.filter(h=>!h.ok),cl=D.claude,p=D.picks;
   $('head').innerHTML='Could move on <mark>'+esc(new Date(p.session+'T00:00').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'}))+'</mark>';ruler();
   $('sub').textContent=`News since ${t(p.since)}. Prices from ${p.price_date||'none'}. ${D.scanning?'Scanning now.':D.scan?'Last scan '+t(D.scan.at)+' IST, '+D.scan.new+' new items.':'First scan has not finished.'}${cl?.status=='ok'?` Claude ${cl.note}.`:''}`;
   $('scan').disabled=D.scanning;$('scan').textContent=D.scanning?'Scanning, about a minute':'Scan now';
@@ -173,27 +198,22 @@ function rest(){
   const N=[];
   if(cl&&cl.status!='ok')N.push('Claude did not answer, so new stocks are scored on measured history only. '+cl.note);
   if(bad.length)N.push(`${bad.length} of ${D.health.length} sources failed in the last scan: ${bad.map(h=>h.src).join(', ')}.`);
-  if(!c)N.push('No track record yet. Run: python scanner.py backfill 12');
   $('notes').innerHTML=N.map(x=>`<p class="note">${esc(x)}</p>`).join('');
   $('view').innerHTML=D.market_view?.length?`<h2>What could move the Nifty, per Claude</h2><ul class="lead">${D.market_view.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'';
   $('quotes').innerHTML=(D.quotes||[]).map(q=>`<tr><td>${esc(q.name)}<td class="n">${n2(q.last)}<td class="n">${n2(q.prev)}<td class="n ${sg(q.last-q.prev)}">${pc(q.last/q.prev-1)}<td>${esc(q.at)}</tr>`).join('')||none(5,'No quotes yet.');
   $('flows').innerHTML=(D.flows||[]).map(f=>`<tr><td>${esc(f.date)}<td>${esc(f.category)}<td class="n">${esc(f.buyValue)}<td class="n">${esc(f.sellValue)}<td class="n ${sg(+f.netValue)}">${esc(f.netValue)}</tr>`).join('')||none(5,'No flows yet.');
   $('banh').textContent='F&O ban list'+(D.ban?.date?' for '+day(D.ban.date):'');$('ban').textContent=D.ban?.symbols.join(', ')||'None';
-  $('check').innerHTML=k?`<h2>Test on sessions the scoring had not seen, ${day(k.first)} to ${day(k.last)}</h2><div class="box"><table><thead><tr><th>Group<th class="n">Cases<th class="n">Right<th class="n">Rate<th class="n">Predicted</tr></thead><tbody>
-   <tr><td>Top 20 each day: moved 5%+<td class="n">${k.top_n}<td class="n">${k.top_sharp}<td class="n">${pc(k.top_sharp/k.top_n)}<td class="n">${pc(k.top_predicted/k.top_n)}</tr><tr><td>All stocks with ₹1 crore+ turnover: moved 5%+<td class="n">${k.all_n}<td class="n">${k.all_sharp}<td class="n">${pc(k.all_sharp/k.all_n)}<td></tr>
-   <tr><td>Direction guess matched the close<td class="n">${k.dir_n}<td class="n">${k.dir_right}<td class="n">${pc(k.dir_right/k.dir_n)}<td></tr></tbody></table></div><h2>What each signal did next session, ${day(c.days[0])} to ${day(c.days[1])}, ${c.sessions} sessions</h2>`:'<p>No track record yet.</p>';
-  $('cal').innerHTML=c?Object.entries(c.table).sort((a,b)=>b[1].lift-a[1].lift).map(([k,v])=>`<tr><td>${esc(k.replace('|',': '))}<td class="n">${v.n}<td class="n">${v.sharp}<td class="n">${pc(v.sharp/v.n)}<td class="n">${pc(v.expected/v.n)}<td class="n">${v.lift.toFixed(2)}x<td class="n">${pc(v.up/v.n)}</tr>`).join(''):none(7,'Nothing measured yet.');
   $('hcnt').textContent=`${D.health.length-bad.length} of ${D.health.length} sources answered`;
   $('health').innerHTML=D.health.map(h=>`<tr><td>${esc(h.src)}<td class="${h.ok?'up':'down'}">${h.ok?'ok':'failed'}<td class="n">${h.n}<td class="n">${t(h.latest)}<td class="n">${t(h.at)}<td>${esc(h.err||'')}</tr>`).join('')||none(6,'No scan yet.');
 }
 async function load(){
-  try{D=await(await fetch('/api/data')).json();rest();if(!document.querySelector('#movers details[open]'))movers();dates();orders();year()}
+  try{D=await(await fetch('/api/data')).json();rest();if(!document.querySelector('#movers details[open]'))movers();dates();orders();year();card();alerts()}
   catch(e){$('notes').innerHTML='<p class="note">Cannot reach the scanner. Start it with start.bat, then reload.</p>'}
   setTimeout(load,D?.scanning?5000:60000);
 }
-for(const i of['q','liq','size','dir','fno'])$(i).oninput=movers;for(const i of['eq','efno','eday'])$(i).oninput=dates;for(const i of['oq','okind','osize'])$(i).oninput=orders;
+for(const i of['q','liq','size','dir','fno','fresh'])$(i).oninput=movers;for(const i of['eq','efno','eday'])$(i).oninput=dates;for(const i of['oq','okind','osize'])$(i).oninput=orders;
 let w;$('nq').oninput=()=>{clearTimeout(w);w=setTimeout(news,250)};
-$('scan').onclick=async()=>{$('scan').disabled=true;$('scan').textContent='Scanning';await fetch('/api/scan',{method:'POST',headers:{'X-Scan':'1'}});setTimeout(async()=>{D=await(await fetch('/api/data')).json();rest();const p=setInterval(async()=>{D=await(await fetch('/api/data')).json();rest();if(!D.scanning){clearInterval(p);movers();dates();orders();year()}},4000)},1000)};
+$('scan').onclick=async()=>{$('scan').disabled=true;$('scan').textContent='Scanning';await fetch('/api/scan',{method:'POST',headers:{'X-Scan':'1'}});setTimeout(async()=>{D=await(await fetch('/api/data')).json();rest();const p=setInterval(async()=>{D=await(await fetch('/api/data')).json();rest();if(!D.scanning){clearInterval(p);movers();dates();orders();year();card();alerts()}},4000)},1000)};
 show(TABS[location.hash.slice(1)]?location.hash.slice(1):'movers');load();
 </script>
 </body>

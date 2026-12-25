@@ -2,9 +2,10 @@
 
   python backtest.py fetch    download the history into backtest.db (about 15 minutes, safe to stop and rerun)
   python backtest.py sizes    only read order values out of the filings (fetch does this too)
+  python backtest.py figures  only read sales and profit out of the results filings (fetch does this too)
   python backtest.py          run the test and hand the result to the dashboard
 """
-import json, random, sys, time
+import json, math, random, sys, time
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from statistics import mean, median
@@ -71,6 +72,28 @@ def fetch():
             finish(key, S.save_deals(c, M, got)[0])
 
     sizes(c)
+    figures(c)
+
+
+def figures(c):
+    """Sales and profit from every results filing, group accounts where the company has them. Starts with the quarter to March 2025, the first in this format."""
+    M, F = S.Matcher(c), []
+    liquid = {r[0] for r in c.execute("SELECT DISTINCT isin FROM prices WHERE value>=1e7")}
+    a = date(2025, 4, 1)
+    while a <= S.now().date():
+        b = a + timedelta(6)
+        F += [f for f in S.result_filings(f"from_date={a:%d-%m-%Y}&to_date={b:%d-%m-%Y}") if M.code.get(f["symbol"]) in liquid]
+        a = b + timedelta(1)
+    group = {(f["symbol"], f["q"]) for f in F if f["basis"] == "Consolidated"}
+    F = [f for f in F if f["basis"] == "Consolidated" or (f["symbol"], f["q"]) not in group]
+    print("results filings", len(F), flush=True)
+    for k in range(0, len(F), 400):
+        S.read_results(c, M, F[k:k + 400], workers=5)
+        print("results read", k + 400, "of", len(F), flush=True)
+    S.DB = LIVE         # the live scan compares against the same old quarters
+    live = S.db()
+    live.executemany("INSERT OR IGNORE INTO results VALUES(?,?,?,?,?,?)", [tuple(r) for r in c.execute("SELECT * FROM results")])
+    live.commit()
 
 
 def sizes(c):
@@ -100,6 +123,87 @@ def cluster_range(xs, reps=1000):
     return [m[int(reps * .025)], m[int(reps * .975)]]
 
 
+def fit(X, y):
+    """Logistic regression by Newton's method. X is a list of rows."""
+    C = [list(v) for v in zip(*X)]
+    m = [mean(v) for v in C]
+    s = [math.sqrt(max(0, math.sumprod(v, v) / len(v) - a * a)) for v, a in zip(C, m)]
+    s = [b if b > 1e-6 else 1.0 for b in s]                 # a column that never changes
+    C = [[1.0] * len(y)] + [[(x - a) / b for x in v] for v, a, b in zip(C, m, s)]
+    w, n = [0.0] * len(C), len(C)
+    for _ in range(20):
+        z = [0.0] * len(y)
+        for b, v in zip(w, C):
+            z = [a + b * x for a, x in zip(z, v)]
+        p = [1 / (1 + math.exp(-max(-30, min(30, a)))) for a in z]
+        r, q = [a - b for a, b in zip(y, p)], [a * (1 - a) for a in p]
+        g = [math.sumprod(v, r) - (b if j else 0) for j, (v, b) in enumerate(zip(C, w))]
+        A = [[0.0] * n + [g[j]] for j in range(n)]
+        for j in range(n):
+            qv = [a * b for a, b in zip(q, C[j])]
+            for k in range(j, n):
+                A[j][k] = A[k][j] = math.sumprod(qv, C[k]) + (j == k and j > 0)
+        for j in range(n):                                  # solve A d = g
+            k = max(range(j, n), key=lambda k: abs(A[k][j]))
+            A[j], A[k] = A[k], A[j]
+            for k in range(n):
+                if k != j:
+                    f = A[k][j] / A[j][j]
+                    A[k] = [a - f * b for a, b in zip(A[k], A[j])]
+        d = [A[j][n] / A[j][j] for j in range(n)]
+        w = [a + b for a, b in zip(w, d)]
+        if max(map(abs, d)) < 1e-6:
+            break
+    return {"w": w, "mean": m, "sd": s}
+
+
+def learn(R):
+    """R: (session, stock, own-history features, size, signal, news labels, moved 5%+). News is weighed on top of what the stock's own trading explains."""
+    # Every big move, but only one quiet day in four: a quarter of the work, and shifting the intercept puts the odds right again.
+    rnd = random.Random(1)
+    few = [r for r in R if r[6] or rnd.random() < .25]
+
+    def odds(rows):
+        m = fit(rows, [float(r[6]) for r in few])
+        m["w"][0] += math.log(.25)
+        return m
+    quiet = odds([S.features(*r[2:5]) for r in few])
+    T = defaultdict(lambda: [0.0, 0.0])
+    for r in R:
+        if r[5]:
+            e = S.predict(quiet, S.features(*r[2:5]))
+            for l in r[5]:
+                T[l][0] += r[6]
+                T[l][1] += e
+    lifts = {l: (h + 5) / (e + 5) for l, (h, e) in T.items()}
+    return {"lifts": lifts, **odds([S.features(*r[2:6], lifts) for r in few])}
+
+
+def score(m, r):
+    return S.predict(m, S.features(*r[2:6], m["lifts"]))
+
+
+def train(R, cut, days):
+    """Learns on the earlier sessions, checks on the later ones it has not seen, then learns on everything for daily use."""
+    m, by = learn([r for r in R if r[0] < cut]), defaultdict(list)
+    for r in R:
+        if r[0] >= cut:
+            by[r[0]].append((score(m, r), r[2][-1], bool(r[5]), r[6]))
+    check = {"first": days[cut], "last": days[-1], "sessions": len(by), "all": [sum(map(len, by.values())), sum(x[3] for v in by.values() for x in v)], "top": {}, "bands": []}
+    for name, keep in (("every stock", lambda x: True), ("only stocks with news", lambda x: x[2])):
+        top = [x for v in by.values() for x in sorted(filter(keep, v), reverse=True)[:20]]
+        check["top"][name] = {"n": len(top), "sharp": sum(x[3] for x in top), "said": sum(x[0] for x in top)}
+    every = [x for v in by.values() for x in v]
+    for lo, hi in ((0, .02), (.02, .05), (.05, .1), (.1, .2), (.2, .3), (.3, .4), (.4, 1)):
+        v = [x for x in every if lo <= x[0] < hi]
+        if v:
+            check["bands"].append({"lo": lo, "hi": hi, "n": len(v), "said": mean(x[0] for x in v), "got": mean(x[3] for x in v)})
+    return learn(R) | {"check": check, "first": days[min(r[0] for r in R)], "last": days[-1], "at": S.now().isoformat()}
+
+
+RESULTS = {"results", "results due", "strong results", "weak results", "results in between"}
+
+
 def cases(c, alld, caps):
     """One case per stock and announcement: {isin, label, first session, whether the market was shut when it came out}."""
     at = {d: k for k, d in enumerate(alld)}
@@ -114,7 +218,15 @@ def cases(c, alld, caps):
             after[d] = next((k for k, x in enumerate(alld) if x > d), None)
         return (at[d], True) if d in at and t < "09:00" else (after[d], True)
 
-    out, last, deals, results = [], {}, defaultdict(float), set()
+    out, last, deals, results, due, seen = [], {}, defaultdict(float), set(), set(), set()
+    figs = {tuple(r)[:3]: tuple(r)[3:] for r in c.execute("SELECT isin,q,basis,rev,pat FROM results")}
+    for r in c.execute("SELECT * FROM results ORDER BY basis,at").fetchall():     # C, the whole group's figures, before S
+        if (r["isin"], r["q"]) in seen:
+            continue
+        g, (k, shut) = S.growth(figs.get, r["isin"], r["q"], r["basis"]), place(r["at"])
+        if g and k is not None:
+            seen.add((r["isin"], r["q"]))
+            out.append({"i": r["isin"], "cat": g["verdict"] or "results in between", "k": k, "shut": shut, "t": datetime.fromisoformat(r["at"]), "cr": 0, "text": "", "url": "", "q": r["q"]})
     for r in c.execute("SELECT ts,cat,crore,isin,title,body,url FROM items JOIN item_stocks ON item=id "
                        "WHERE cat NOT IN ('routine','other') AND src!='BSE announcements' ORDER BY ts"):
         k, shut = place(r["ts"])
@@ -123,6 +235,9 @@ def cases(c, alld, caps):
         i, cat = r["isin"], r["cat"]
         if cat == "results":
             results.add((i, k))
+            if r["ts"][:10] in at and r["ts"][11:16] >= "09:00" and (i, r["ts"][:10]) not in due:     # the date is announced days ahead
+                due.add((i, r["ts"][:10]))
+                out.append({"i": i, "cat": "results due", "k": at[r["ts"][:10]], "shut": True, "t": datetime.fromisoformat(r["ts"]), "cr": 0, "text": "", "url": ""})
         if cat.startswith("bulk"):
             deals[i, k, cat] += r["crore"] or 0
         else:
@@ -139,7 +254,7 @@ def cases(c, alld, caps):
             out.append({"i": i, "cat": cat, "k": k, "shut": True, "cr": cr})
         elif cat.endswith("buy"):
             out.append({"i": i, "cat": "bulk deal, both sides named", "k": k, "shut": True, "cr": 0})
-    out = [x for x in out if x["cat"] == "results" or (x["i"], x["k"]) not in results]       # results the same evening would take the credit
+    out = [x for x in out if x["cat"] in RESULTS or (x["i"], x["k"]) not in results]       # results the same evening would take the credit
     for x in out:
         x["label"] = S.label(x["cat"], x["cr"], caps(x["i"], x["k"] - 1))
     return out
@@ -151,8 +266,8 @@ def run():
     c.commit()
     alld = [r[0] for r in c.execute("SELECT DISTINCT d FROM prices ORDER BY d")]
     at, H = {d: k for k, d in enumerate(alld)}, defaultdict(dict)
-    for r in c.execute("SELECT d,isin,open,close,prev,value FROM prices"):
-        H[r["isin"]][at[r["d"]]] = (r["open"], r["close"], r["prev"], r["value"])
+    for r in c.execute("SELECT * FROM prices"):
+        H[r["isin"]][at[r["d"]]] = (r["open"], r["close"], r["prev"], r["value"], (r["high"] - r["low"]) / r["prev"], r["vol"])
     sig = S.market_signals(c)
     # Today's market cap, walked back with the price, so a stock that has since doubled is not sized as if it already had
     now_cap, capd = {r["isin"]: r["mcap"] for r in c.execute("SELECT isin,mcap FROM stocks")}, {}
@@ -174,7 +289,7 @@ def run():
         for i, h in H.items():
             if k not in h or k - 1 not in h or h[k - 1][3] < 1e7 or not h[k][0]:
                 continue
-            o, cl, pv, _ = h[k]
+            o, cl, pv = h[k][:3]
             e = k + HOLD - 1
             if abs(cl / pv - 1) >= .3:      # split or bonus not adjusted in the file
                 continue
@@ -193,10 +308,13 @@ def run():
 
     G, gone = defaultdict(list), []
     names = {r["isin"]: (r["nse"] or r["bse"], r["name"]) for r in c.execute("SELECT * FROM stocks")}
+    said = defaultdict(set)
     for x in cases(c, alld, caps):
         k = x["k"]
         if k < start:
             continue
+        if x["shut"]:
+            said[x["i"], k].add(x["label"])
         react = F.get((x["i"], k)) if x["shut"] else None               # filed in market hours: the day's move mixes before and after
         entry = F.get((x["i"], k if x["shut"] else k + 1))              # first opening price after the filing
         if x["cat"] == "order cancelled" and (react or entry):
@@ -227,6 +345,14 @@ def run():
     every = [v for v in F.values()]
     bt = {"first": alld[start], "last": alld[-1], "sessions": len(alld) - start, "split": alld[cut], "hold": HOLD, "stock_days": len(every),
           "all_sharp": sum(abs(v[0]) >= S.SHARP for v in every), "groups": out, "cancelled": sorted(gone, key=lambda x: x["ts"], reverse=True), "at": S.now().isoformat()}
+    abn, R, nse = S.abnormal(c), [], {r["isin"] for r in c.execute("SELECT isin FROM stocks WHERE nse IS NOT NULL")}
+    for (i, k), v in F.items():
+        h = H[i]
+        o = i in nse and S.own([(abn[alld[j]].get(i, (None,))[0], min(.4, h[j][4]), h[j][5], h[j][3]) for j in range(k - 21, k) if j in h])
+        if o:
+            R.append((k, i, o, caps(i, k - 1), v[4][1], said.get((i, k), ()), abs(v[0]) >= S.SHARP))
+    model = train(R, cut, alld)
+    S.MODEL_FILE.write_text(json.dumps(model | {"bt": {k: v for k, v in bt.items() if k != "cancelled"}}, indent=1), encoding="utf-8")
     S.DB = LIVE
     live = S.db()
     S.meta(live, "bt", bt)
@@ -248,4 +374,4 @@ def show(bt):
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
-    {"fetch": fetch, "sizes": lambda: sizes(S.db())}.get("".join(sys.argv[1:2]), lambda: show(run()))()
+    {"fetch": fetch, "sizes": lambda: sizes(S.db()), "figures": lambda: figures(S.db())}.get("".join(sys.argv[1:2]), lambda: show(run()))()

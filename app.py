@@ -1,4 +1,4 @@
-"""Dashboard + automatic scan every 15 minutes. Run: python app.py, then open http://127.0.0.1:8765"""
+"""Dashboard + automatic scan every 15 minutes, and a look at new filings every minute while the market is open. Run: python app.py, then open http://127.0.0.1:8765"""
 import csv, io, json, sys, threading, time, webbrowser
 from datetime import timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -18,7 +18,8 @@ def data():
         full = {(e["d"], e["isin"]) for e in ev if "results, " in e["kind"] or ", results" in e["kind"]}
         ev = [e for e in ev if not (e["kind"] == "results" and (e["d"], e["isin"]) in full)]     # same meeting, fuller entry kept
         return {"picks": S.picks(c), "events": ev, "health": [dict(r) for r in c.execute("SELECT * FROM health ORDER BY ok,src")],
-                **{k: S.meta(c, k) for k in ("quotes", "flows", "ban", "cal", "scan", "claude", "market_view", "bt")}, "orders": orders(c),
+                **{k: S.meta(c, k) for k in ("quotes", "flows", "ban", "scan", "claude", "market_view", "grade")}, "orders": orders(c), "alerts": S.alerts(c), "open": S.market_open(c),
+                "bt": S.meta(c, "bt") or S.model()["bt"], "check": S.model()["check"],
                 "now": S.now().isoformat(), "scanning": S._scan_lock.locked()}
     finally:
         c.close()
@@ -125,6 +126,15 @@ def loop():
         time.sleep(EVERY)
 
 
+def watch_loop():
+    while True:
+        try:
+            S.watch()
+        except Exception as e:
+            print(S.now(), "market-hours check failed:", type(e).__name__, e, flush=True)
+        time.sleep(60)
+
+
 if __name__ == "__main__":
     url = f"http://{HOST}:{PORT}"
     try:
@@ -137,5 +147,6 @@ if __name__ == "__main__":
     if not srv:
         sys.exit(1)
     threading.Thread(target=loop, daemon=True).start()
+    threading.Thread(target=watch_loop, daemon=True).start()
     print(f"Dashboard: {url}  (close this window to stop)", flush=True)
     srv.serve_forever()
